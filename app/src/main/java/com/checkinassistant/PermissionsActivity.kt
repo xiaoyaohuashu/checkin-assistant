@@ -13,6 +13,8 @@ import android.widget.*
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import com.checkinassistant.domain.FullscreenPromptRules
+import com.checkinassistant.reminder.FullscreenPermission
 import com.checkinassistant.reminder.ReminderEngine
 
 class PermissionsActivity : AppCompatActivity() {
@@ -33,6 +35,10 @@ class PermissionsActivity : AppCompatActivity() {
         val fullscreen = Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
             getSystemService(NotificationManager::class.java).canUseFullScreenIntent()
         addRow("全屏提醒", if (fullscreen) "已开启" else "未开启", "锁屏全屏弹出提醒（像闹钟）；未开启时降级为横幅通知。") { requestFullScreenIntent() }
+        // v2.2.31：ColorOS「锁屏显示」App 读不到状态，直达页要系统权限打不开，只能给路径、去系统设置首页。
+        if (FullscreenPromptRules.isColorOs(Build.MANUFACTURER, Build.BRAND)) {
+            addRow("锁屏显示（OPPO / 一加）", "无法由 App 检测，请手动确认", FullscreenPermission.LOCKSCREEN_GUIDE) { openSafely(Intent(Settings.ACTION_SETTINGS)) }
+        }
         val dnd = getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
         addRow("勿扰模式通知权限", if (dnd) "已开启" else "未开启", "渠道已请求绕过勿扰；仍须在系统中允许本 App。") { openSafely(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
         addRow("后台 / 自启动", "无法由系统 API 自动检测，请手动确认", vendorGuide()) { openVendorOrAppSettings() }

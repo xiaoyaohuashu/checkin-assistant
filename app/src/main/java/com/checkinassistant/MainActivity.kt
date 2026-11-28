@@ -73,6 +73,10 @@ class MainActivity : AppCompatActivity() {
     private var currentPoints: List<CheckInPoint> = emptyList()
     /** pointId → status of its latest check-in record (badge: 已完成 vs 已到达，未确认). */
     private var latestRecordStatus: Map<Long, String> = emptyMap()
+    /** v2.2.31：首启那次自动进权限页，本次 onResume 不弹全屏提醒对话框。 */
+    private var skipFullscreenPromptOnce = false
+    /** v2.2.31：正在显示的「全屏提醒被关闭了」对话框；熄屏再亮屏等情况下 onResume 会再走一遍，避免叠两个。 */
+    private var fullscreenDialog: AlertDialog? = null
 
     // 现在没有任何地方会打开这个铃声选择器（选铃声已搬到设置页）。保留这段注册是因为它是本页第一个
     // 登记的「结果接收器」：系统按登记顺序给它们编号，删掉它会让后面两个（铃声权限、地图选点）的编号前移。
@@ -153,6 +157,7 @@ class MainActivity : AppCompatActivity() {
         }
         if (!getSharedPreferences("onboarding", MODE_PRIVATE).getBoolean("shown", false)) {
             getSharedPreferences("onboarding", MODE_PRIVATE).edit().putBoolean("shown", true).apply()
+            skipFullscreenPromptOnce = true
             startActivity(Intent(this, PermissionsActivity::class.java))
         }
     }
@@ -178,13 +183,23 @@ class MainActivity : AppCompatActivity() {
         // 配置变更/进程恢复后 ViewPager2 会把自己恢复到原来的页码，而底部导航是按 0 新建的，
         // 这里补一次对齐，保证「当前页 ↔ 导航选中态」始终一致。
         if (::pager.isInitialized && pager.currentItem != currentTab) onPageChanged(pager.currentItem)
-        // v2.2.16：点了「有新版本」通知就强制查一次并弹框，否则按 6 小时间隔自动查。
-        val fromNotification = intent?.getBooleanExtra(com.checkinassistant.update.UpdateCheckWorker.EXTRA_SHOW_UPDATE, false) == true
-        if (fromNotification) {
-            intent.removeExtra(com.checkinassistant.update.UpdateCheckWorker.EXTRA_SHOW_UPDATE)
-            com.checkinassistant.update.UpdateCheckWorker.cancelNotification(this)
+        // v2.2.31：全屏提醒没开就弹对话框；弹了（或还在显示）就不再查更新，免得叠两个框。
+        // 首启自动进权限页那一次跳过。
+        val skipFullscreen = skipFullscreenPromptOnce
+        skipFullscreenPromptOnce = false
+        val fullscreenPromptShown = !skipFullscreen && (
+            fullscreenDialog?.isShowing == true ||
+                com.checkinassistant.reminder.FullscreenPermission.maybePrompt(this)?.also { fullscreenDialog = it } != null
+            )
+        if (!fullscreenPromptShown) {
+            // v2.2.16：点了「有新版本」通知就强制查一次并弹框，否则按 6 小时间隔自动查。
+            val fromNotification = intent?.getBooleanExtra(com.checkinassistant.update.UpdateCheckWorker.EXTRA_SHOW_UPDATE, false) == true
+            if (fromNotification) {
+                intent.removeExtra(com.checkinassistant.update.UpdateCheckWorker.EXTRA_SHOW_UPDATE)
+                com.checkinassistant.update.UpdateCheckWorker.cancelNotification(this)
+            }
+            com.checkinassistant.update.UpdatePrompt.check(this, manual = false, force = fromNotification)
         }
-        com.checkinassistant.update.UpdatePrompt.check(this, manual = false, force = fromNotification)
         // v2.2.26（中 5）：点了「需要同意高德隐私说明」的通知进来：弹隐私说明
         if (intent?.getBooleanExtra(com.checkinassistant.map.AmapNotice.EXTRA_ASK_PRIVACY, false) == true) {
             intent.removeExtra(com.checkinassistant.map.AmapNotice.EXTRA_ASK_PRIVACY)

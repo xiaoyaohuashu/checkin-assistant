@@ -62,10 +62,9 @@ class FullscreenReminderActivity : AppCompatActivity() {
                     or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
             )
         }
-        window.addFlags(
-            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
-                or WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-        )
+        // v2.2.30：去掉 FLAG_DISMISS_KEYGUARD。有锁屏密码时它会让系统弹解锁界面，
+        // 用户得先解锁才能点「已到达」。系统闹钟（ColorOS 时钟）也只盖在锁屏上，不要求解锁。
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         val point = intent.getStringExtra(EXTRA_POINT_NAME).orEmpty()
         val count = intent.getIntExtra(EXTRA_ROUND, 1)
@@ -90,11 +89,25 @@ class FullscreenReminderActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         hideSystemBars()
+        logState("FULLSCREEN_RESUMED")
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) hideSystemBars()
+        if (hasFocus) {
+            hideSystemBars()
+            logState("FULLSCREEN_FOCUS")
+        }
+    }
+
+    /** v2.2.31：诊断用——每次回到前台 / 拿到焦点都记一条，并记下当时是否在锁屏上。 */
+    private fun logState(tag: String) {
+        val locked = getSystemService(KeyguardManager::class.java)?.isKeyguardLocked
+        val app = applicationContext
+        val id = pointId
+        CoroutineScope(Dispatchers.IO).launch {
+            DiagnosticRecordLogger.geofence(app, "$tag：#$id keyguardLocked=$locked")
+        }
     }
 
     /** v2.2.28：隐藏状态栏和导航栏；用户从边缘滑动时临时显示，过一会儿自动收起。 */
